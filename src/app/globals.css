@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --canvas: #F4F6FA;
+  --card: #FFFFFF;
+  --text: #0F172A;
+  --muted: #64748B;
+  --border: #E2E8F0;
+}
+
+.dark {
+  --canvas: #0F172A;
+  --card: #111C34;
+  --text: #F8FAFC;
+  --muted: #94A3B8;
+  --border: #24324D;
+}
+
+html, body {
+  min-height: 100%;
+}
+
+body {
+  background: var(--canvas);
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+* {
+  border-color: var(--border);
+}
+
+@layer components {
+  .card {
+    @apply bg-white dark:bg-slate-900/70 border border-borderSoft dark:border-slate-700/60 rounded-2xl shadow-card;
+  }
+  .btn-primary {
+    @apply inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium text-white bg-gradient-to-r from-accentIndigo to-accentTeal hover:opacity-95 transition disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium border border-borderSoft dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 transition;
+  }
+  .input {
+    @apply w-full rounded-xl border border-borderSoft dark:border-slate-700 bg-white dark:bg-slate-950/40 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400;
+  }
+}

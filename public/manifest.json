@@ -1,0 +1,18 @@
+{
+  "name": "PulsePlan",
+  "short_name": "PulsePlan",
+  "description": "Умный планер с синхронизацией, целями и геймификацией",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F4F6FA",
+  "theme_color": "#4F46E5",
+  "lang": "ru",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
