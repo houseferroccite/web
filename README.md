@@ -2,6 +2,12 @@
 
 Next.js 15 PWA + Supabase. Часть проекта PulsePlan.
 
+## База данных
+
+В Supabase SQL Editor выполните по порядку:
+1. `supabase/schema.sql`
+2. `supabase/sharing.sql` — совместный доступ к задачам.
+
 ## Локальный запуск
 
 ```bash
@@ -28,6 +34,10 @@ npm run dev
 Build command: `npm ci && npm run build`  
 Start command: `npm start`
 
+
+## Совместные задачи
+
+Выполните `supabase/sharing.sql` в SQL Editor. После этого в окне редактирования задачи (владелец) можно указать email — задача появится у этого пользователя после входа, и оба смогут отмечать выполнение. На Android общие задачи отображаются с пометкой «Общая»/«От email».
 
 ## Google OAuth
 

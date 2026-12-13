@@ -16,6 +16,7 @@ import { GoalsView } from "./GoalsView";
 import { AchievementsView } from "./AchievementsView";
 import { TaskModal } from "./TaskModal";
 import { AuthPanel } from "./AuthPanel";
+import { ProfileModal } from "./ProfileModal";
 import { CalendarDays, ChevronLeft, ChevronRight, LogOut, Plus, RefreshCw, Settings2 } from "lucide-react";
 
 type Tab = PlannerView | "goals" | "achievements";
@@ -33,6 +34,8 @@ const emptyGamification = (userId: string): UserGamification => ({
 export function Dashboard() {
   const supabase = useMemo(() => createClient(), []);
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
+  const [userEmail, setUserEmail] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState<"offline" | "syncing" | "synced">("syncing");
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -53,7 +56,7 @@ export function Dashboard() {
   const refreshAll = useCallback(async (userId: string) => {
     setSyncStatus("syncing");
     const [tasksRes, goalsRes, gamRes] = await Promise.all([
-      supabase.from("tasks").select("*").eq("user_id", userId).order("due_date", { ascending: true }).order("due_time", { ascending: true, nullsFirst: false }),
+      supabase.from("tasks").select("*").order("due_date", { ascending: true }).order("due_time", { ascending: true, nullsFirst: false }),
       supabase.from("monthly_goals").select("*").eq("user_id", userId).eq("month_key", monthKey).order("created_at", { ascending: true }),
       supabase.from("user_gamification").select("*").eq("user_id", userId).maybeSingle(),
     ]);
@@ -77,6 +80,7 @@ export function Dashboard() {
       if (!mounted) return;
       const uid = data.session?.user.id ?? null;
       setSessionUserId(uid);
+      setUserEmail(data.session?.user.email ?? "");
       setLoading(false);
       if (uid) await refreshAll(uid);
     })();
@@ -84,6 +88,7 @@ export function Dashboard() {
     const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
       const uid = session?.user.id ?? null;
       setSessionUserId(uid);
+      setUserEmail(session?.user.email ?? "");
       if (uid) await refreshAll(uid);
       else {
         setTasks([]);
@@ -106,7 +111,7 @@ export function Dashboard() {
     if (!sessionUserId) return;
     const channel = supabase
       .channel(`pulseplan-${sessionUserId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "tasks", filter: `user_id=eq.${sessionUserId}` }, () => {
+      .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, () => {
         void refreshAll(sessionUserId);
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "monthly_goals", filter: `user_id=eq.${sessionUserId}` }, () => {
@@ -205,7 +210,7 @@ export function Dashboard() {
     const { error: upErr } = await supabase.from("tasks").update({
       is_done: nextDone,
       completed_at: nextDone ? new Date().toISOString() : null,
-    }).eq("id", task.id).eq("user_id", sessionUserId);
+    }).eq("id", task.id);
     if (upErr) { setError(upErr.message); await refreshAll(sessionUserId); return; }
 
     if (nextDone) {
@@ -232,6 +237,33 @@ export function Dashboard() {
     const { error: delErr } = await supabase.from("tasks").delete().eq("id", task.id).eq("user_id", sessionUserId);
     if (delErr) setError(delErr.message);
     await refreshAll(sessionUserId);
+  }
+
+  async function shareTask(taskId: string, email: string) {
+    if (!sessionUserId) return { error: "Нет активной сессии" };
+    const { data, error: rpcError } = await supabase.rpc("share_task_by_email", {
+      p_task_id: taskId,
+      p_email: email,
+    });
+    if (rpcError) {
+      const message = rpcError.message.includes("Could not find the function")
+        ? "Совместный доступ не настроен в базе. Выполните supabase/sharing.sql."
+        : rpcError.message;
+      return { error: message };
+    }
+    await refreshAll(sessionUserId);
+    return { emails: (data as string[]) ?? [] };
+  }
+
+  async function unshareTask(taskId: string, email: string) {
+    if (!sessionUserId) return { error: "Нет активной сессии" };
+    const { data, error: rpcError } = await supabase.rpc("unshare_task_by_email", {
+      p_task_id: taskId,
+      p_email: email,
+    });
+    if (rpcError) return { error: rpcError.message };
+    await refreshAll(sessionUserId);
+    return { emails: (data as string[]) ?? [] };
   }
 
   async function createGoal(payload: { title: string; category: Category; target_value: number; unit: string }) {
@@ -318,6 +350,14 @@ export function Dashboard() {
           <div className="flex flex-wrap items-center gap-2">
             <button className="btn-secondary" onClick={() => setSelectedDate(new Date())}>Сегодня</button>
             <button className="btn-secondary" onClick={requestNotifications}><Settings2 size={16} />Уведомления</button>
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              className="h-10 w-10 rounded-full bg-gradient-to-br from-accentIndigo to-accentTeal text-white text-sm font-semibold shadow-card"
+              title="Профиль"
+            >
+              {userEmail ? userEmail.split("@")[0].slice(0, 2).toUpperCase() : "PP"}
+            </button>
             <button className="btn-secondary" onClick={() => void signOut()}><LogOut size={16} />Выйти</button>
             <button className="btn-primary" onClick={() => { setEditingTask(null); setModalOpen(true); }}><Plus size={16} />Новая задача</button>
           </div>
@@ -376,6 +416,7 @@ export function Dashboard() {
         {tab === "day" && (
           <DayTimeline
             date={selectedDate}
+            currentUserId={sessionUserId}
             tasks={dayTasks}
             goals={monthGoals}
             showCalendarEvents={showCalendarEvents}
@@ -417,17 +458,30 @@ export function Dashboard() {
 
         {tab === "achievements" && <AchievementsView gamification={gamification} />}
 
-        <footer className="pb-6 pt-2 text-xs text-slate-400 text-center">
-          PulsePlan • Web + Android • Supabase Realtime
-        </footer>
       </div>
 
       <TaskModal
         open={modalOpen}
         task={editingTask}
         defaultDate={selectedDateKey}
+        currentUserId={sessionUserId}
         onClose={() => { setModalOpen(false); setEditingTask(null); }}
         onSave={handleSaveTask}
+        onShare={shareTask}
+        onUnshare={unshareTask}
+      />
+
+      <ProfileModal
+        open={profileOpen}
+        email={userEmail}
+        userId={sessionUserId}
+        gamification={gamification}
+        tasks={tasks}
+        goals={monthGoals}
+        syncStatus={syncStatus}
+        onClose={() => setProfileOpen(false)}
+        onSync={() => { void refreshAll(sessionUserId); }}
+        onSignOut={() => void signOut()}
       />
     </main>
   );

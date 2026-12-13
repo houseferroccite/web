@@ -3,6 +3,8 @@ export type Category = "work" | "home" | "health" | "family" | "personal";
 export type Task = {
   id: string;
   user_id: string;
+  owner_email: string;
+  shared_with_emails: string[];
   title: string;
   notes: string;
   due_date: string; // YYYY-MM-DD

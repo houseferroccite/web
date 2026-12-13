@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Check, Clock, Plus, Trash2, Pencil, CalendarClock } from "lucide-react";
+import { Check, Clock, Plus, Trash2, Pencil, CalendarClock, Users } from "lucide-react";
 import type { MonthlyGoal, Task } from "@/lib/types";
 import { CATEGORIES } from "@/lib/constants";
 import { formatTime } from "@/lib/date";
@@ -9,6 +9,7 @@ import { GoalsMiniPanel } from "./GoalsMiniPanel";
 
 type Props = {
   date: Date;
+  currentUserId: string;
   tasks: Task[];
   goals: MonthlyGoal[];
   showCalendarEvents: boolean;
@@ -20,7 +21,7 @@ type Props = {
 
 const HOURS = Array.from({ length: 18 }, (_, i) => i + 6);
 
-export function DayTimeline({ date, tasks, goals, showCalendarEvents, onToggle, onDelete, onEdit, onAdd }: Props) {
+export function DayTimeline({ date, currentUserId, tasks, goals, showCalendarEvents, onToggle, onDelete, onEdit, onAdd }: Props) {
   const [selectedGoalStep, setSelectedGoalStep] = useState<string | null>(null);
 
   const timedTasks = tasks.filter((t) => t.due_time);
@@ -75,7 +76,7 @@ export function DayTimeline({ date, tasks, goals, showCalendarEvents, onToggle, 
           {untimedTasks.length > 0 && (
             <div className="mb-4 space-y-2">
               <p className="text-xs font-medium uppercase tracking-wide text-slate-400">Весь день</p>
-              {untimedTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={onToggle} onDelete={onDelete} onEdit={onEdit} />)}
+              {untimedTasks.map((task) => <TaskRow key={task.id} task={task} currentUserId={currentUserId} onToggle={onToggle} onDelete={onDelete} onEdit={onEdit} />)}
             </div>
           )}
 
@@ -90,7 +91,7 @@ export function DayTimeline({ date, tasks, goals, showCalendarEvents, onToggle, 
                     {hourTasks.length === 0 ? (
                       <div className="h-6" />
                     ) : (
-                      hourTasks.map((task) => <TaskRow key={task.id} task={task} onToggle={onToggle} onDelete={onDelete} onEdit={onEdit} />)
+                      hourTasks.map((task) => <TaskRow key={task.id} task={task} currentUserId={currentUserId} onToggle={onToggle} onDelete={onDelete} onEdit={onEdit} />)
                     )}
                   </div>
                 </div>
@@ -159,9 +160,11 @@ export function DayTimeline({ date, tasks, goals, showCalendarEvents, onToggle, 
   );
 }
 
-function TaskRow({ task, onToggle, onDelete, onEdit }: { task: Task; onToggle: (t: Task) => void; onDelete: (t: Task) => void; onEdit: (t: Task) => void }) {
+function TaskRow({ task, currentUserId, onToggle, onDelete, onEdit }: { task: Task; currentUserId: string; onToggle: (t: Task) => void; onDelete: (t: Task) => void; onEdit: (t: Task) => void }) {
   const cat = CATEGORIES[task.category];
   const Icon = cat.icon;
+  const isOwner = task.user_id === currentUserId;
+  const isShared = (task.shared_with_emails ?? []).length > 0 || !isOwner;
   return (
     <div className={`group flex items-center gap-3 rounded-xl border border-borderSoft dark:border-slate-700 bg-white dark:bg-slate-900/60 px-3 py-2.5 transition hover:shadow-sm ${task.is_done ? "opacity-60" : ""}`}>
       <button
@@ -183,13 +186,16 @@ function TaskRow({ task, onToggle, onDelete, onEdit }: { task: Task; onToggle: (
           </span>
           {task.due_time && <span className="inline-flex items-center gap-1"><Clock size={11} />{formatTime(task.due_time)}</span>}
           {task.reminder_minutes >= 0 && <span>🔔 {task.reminder_minutes === 0 ? "в момент" : `за ${task.reminder_minutes} мин`}</span>}
+          {isShared && <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-slate-600 dark:bg-slate-800 dark:text-slate-300"><Users size={11} />{isOwner ? "Общая" : `От ${task.owner_email || "пользователя"}`}</span>}
         </div>
       </div>
 
-      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
-        <button className="btn-secondary !px-2 !py-1.5" onClick={() => onEdit(task)} aria-label="Редактировать"><Pencil size={13} /></button>
-        <button className="btn-secondary !px-2 !py-1.5 text-rose-500" onClick={() => onDelete(task)} aria-label="Удалить"><Trash2 size={13} /></button>
-      </div>
+      {isOwner && (
+        <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+          <button className="btn-secondary !px-2 !py-1.5" onClick={() => onEdit(task)} aria-label="Редактировать"><Pencil size={13} /></button>
+          <button className="btn-secondary !px-2 !py-1.5 text-rose-500" onClick={() => onDelete(task)} aria-label="Удалить"><Trash2 size={13} /></button>
+        </div>
+      )}
     </div>
   );
 }

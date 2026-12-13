@@ -1,20 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CalendarPlus, Download, X } from "lucide-react";
+import { CalendarPlus, Download, Users, X } from "lucide-react";
 import type { Category, Task } from "@/lib/types";
 import { CATEGORIES, REMINDER_OPTIONS } from "@/lib/constants";
 import { downloadTaskIcs, googleCalendarUrl } from "@/lib/icsExport";
+
+type ShareResult = { emails?: string[]; error?: string };
 
 type Props = {
   open: boolean;
   task: Task | null;
   defaultDate: string;
+  currentUserId: string;
   onClose: () => void;
   onSave: (payload: Partial<Task> & { title: string; due_date: string; category: Category }) => Promise<void>;
+  onShare: (taskId: string, email: string) => Promise<ShareResult>;
+  onUnshare: (taskId: string, email: string) => Promise<ShareResult>;
 };
 
-export function TaskModal({ open, task, defaultDate, onClose, onSave }: Props) {
+export function TaskModal({ open, task, defaultDate, currentUserId, onClose, onSave, onShare, onUnshare }: Props) {
   const [title, setTitle] = useState("");
   const [notes, setNotes] = useState("");
   const [dueDate, setDueDate] = useState(defaultDate);
@@ -23,6 +28,11 @@ export function TaskModal({ open, task, defaultDate, onClose, onSave }: Props) {
   const [reminder, setReminder] = useState(-1);
   const [syncCalendar, setSyncCalendar] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [shareEmail, setShareEmail] = useState("");
+  const [sharedEmails, setSharedEmails] = useState<string[]>([]);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareMessage, setShareMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -34,6 +44,7 @@ export function TaskModal({ open, task, defaultDate, onClose, onSave }: Props) {
       setCategory(task.category);
       setReminder(task.reminder_minutes);
       setSyncCalendar(task.sync_calendar);
+      setSharedEmails(task.shared_with_emails ?? []);
     } else {
       setTitle("");
       setNotes("");
@@ -42,7 +53,11 @@ export function TaskModal({ open, task, defaultDate, onClose, onSave }: Props) {
       setCategory("personal");
       setReminder(-1);
       setSyncCalendar(false);
+      setSharedEmails([]);
     }
+    setShareEmail("");
+    setShareError(null);
+    setShareMessage(null);
   }, [open, task, defaultDate]);
 
   if (!open) return null;
@@ -63,9 +78,42 @@ export function TaskModal({ open, task, defaultDate, onClose, onSave }: Props) {
     setBusy(false);
   }
 
+  async function share() {
+    if (!task || !shareEmail.trim()) return;
+    setShareBusy(true);
+    setShareError(null);
+    setShareMessage(null);
+    const result = await onShare(task.id, shareEmail.trim());
+    setShareBusy(false);
+    if (result.error) {
+      setShareError(result.error);
+      return;
+    }
+    setSharedEmails(result.emails ?? sharedEmails);
+    setShareEmail("");
+    setShareMessage("Доступ выдан");
+  }
+
+  async function unshare(email: string) {
+    if (!task) return;
+    setShareBusy(true);
+    setShareError(null);
+    setShareMessage(null);
+    const result = await onUnshare(task.id, email);
+    setShareBusy(false);
+    if (result.error) {
+      setShareError(result.error);
+      return;
+    }
+    setSharedEmails(result.emails ?? sharedEmails.filter((e) => e !== email));
+    setShareMessage("Доступ отозван");
+  }
+
   const previewTask: Task = {
     id: task?.id ?? "preview",
     user_id: task?.user_id ?? "",
+    owner_email: task?.owner_email ?? "",
+    shared_with_emails: task?.shared_with_emails ?? [],
     title: title || "Задача",
     notes,
     due_date: dueDate,
@@ -146,6 +194,40 @@ export function TaskModal({ open, task, defaultDate, onClose, onSave }: Props) {
               <p className="text-xs text-slate-500 mt-0.5">Событие будет создано в Google Calendar / Android Calendar.</p>
             </div>
           </label>
+
+          {task && task.user_id === currentUserId && (
+            <div className="rounded-xl border border-borderSoft dark:border-slate-700 p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <Users size={16} className="text-accentIndigo" />
+                <p className="text-sm font-medium">Совместный доступ</p>
+              </div>
+              <p className="text-xs text-slate-500">Введите email пользователя — задача появится у него после входа.</p>
+              {sharedEmails.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {sharedEmails.map((email) => (
+                    <span key={email} className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-1 text-xs text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300">
+                      {email}
+                      <button type="button" onClick={() => void unshare(email)} className="text-indigo-400 hover:text-rose-500" aria-label={`Убрать ${email}`}><X size={12} /></button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <div className="flex gap-2">
+                <input
+                  type="email"
+                  className="input"
+                  value={shareEmail}
+                  onChange={(e) => setShareEmail(e.target.value)}
+                  placeholder="friend@example.com"
+                />
+                <button type="button" className="btn-secondary shrink-0" disabled={shareBusy || !shareEmail.trim()} onClick={() => void share()}>
+                  {shareBusy ? "…" : "Поделиться"}
+                </button>
+              </div>
+              {shareError && <p className="text-xs text-rose-600">{shareError}</p>}
+              {shareMessage && <p className="text-xs text-emerald-600">{shareMessage}</p>}
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-secondary" onClick={() => downloadTaskIcs(previewTask)}><Download size={15} />Экспорт .ics</button>
