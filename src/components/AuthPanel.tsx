@@ -4,6 +4,13 @@ import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CalendarDays, Loader2, Mail } from "lucide-react";
 
+function formatAuthError(message: string) {
+  if (message.includes("provider is not enabled")) {
+    return "Google-вход не включён в Supabase. Включите провайдер Google в Authentication → Providers и добавьте Client ID/Secret.";
+  }
+  return message;
+}
+
 export function AuthPanel({ supabase }: { supabase: SupabaseClient }) {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
@@ -21,11 +28,11 @@ export function AuthPanel({ supabase }: { supabase: SupabaseClient }) {
 
     if (mode === "signup") {
       const { error: err } = await supabase.auth.signUp({ email, password });
-      if (err) setError(err.message);
+      if (err) setError(formatAuthError(err.message));
       else setMessage("Аккаунт создан. Проверьте почту для подтверждения, если требуется.");
     } else {
       const { error: err } = await supabase.auth.signInWithPassword({ email, password });
-      if (err) setError(err.message);
+      if (err) setError(formatAuthError(err.message));
     }
     setBusy(false);
   }
@@ -34,7 +41,7 @@ export function AuthPanel({ supabase }: { supabase: SupabaseClient }) {
     setError(null);
     const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : undefined;
     const { error: err } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo } });
-    if (err) setError(err.message);
+    if (err) setError(formatAuthError(err.message));
   }
 
   return (
@@ -88,7 +95,7 @@ export function AuthPanel({ supabase }: { supabase: SupabaseClient }) {
         </div>
 
         <p className="text-center text-xs text-slate-400 mt-4">
-          Настройте Supabase URL и anon key в .env.local
+          Вход синхронизируется с Supabase Realtime
         </p>
       </div>
     </div>
